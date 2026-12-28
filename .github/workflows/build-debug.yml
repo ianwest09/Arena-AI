@@ -48,15 +48,18 @@ jobs:
 
       - name: Inspect webkit API (debug)
         run: |
-          AAR=$(find ~/.gradle -name "webkit-*.aar" 2>/dev/null | head -1)
+          GH=${GRADLE_USER_HOME:-$HOME/.gradle}
+          echo "GRADLE_USER_HOME=$GH" | tee webkit-api.txt
+          AAR=$(find "$GH" -name "webkit-*.aar" 2>/dev/null | head -1)
           if [ -n "$AAR" ]; then
+            echo "AAR: $AAR" | tee -a webkit-api.txt
             mkdir -p /tmp/webkit && cd /tmp/webkit && unzip -o -q "$AAR" classes.jar
             { javap -classpath classes.jar androidx.webkit.WebViewAssetLoader 2>&1 | head -30
               javap -classpath classes.jar 'androidx.webkit.WebViewAssetLoader$Builder' 2>&1 | head -30
-            } | tee webkit-api.txt
+            } | tee -a webkit-api.txt
           else
-            echo "webkit AAR not found" | tee webkit-api.txt
-            find ~/.gradle -name "*.aar" 2>/dev/null | grep -i webkit | head -5 | tee -a webkit-api.txt
+            echo "webkit AAR not found under $GH" | tee -a webkit-api.txt
+            gradle :app:dependencies --configuration debugCompileClasspath 2>/dev/null | grep -i webkit | tee -a webkit-api.txt || true
           fi
 
       - name: Build debug APK
