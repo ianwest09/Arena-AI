@@ -46,22 +46,6 @@ jobs:
         with:
           gradle-version: 8.4
 
-      - name: Inspect webkit API (debug)
-        run: |
-          GH=${GRADLE_USER_HOME:-$HOME/.gradle}
-          echo "GRADLE_USER_HOME=$GH" | tee webkit-api.txt
-          AAR=$(find "$GH" -name "webkit-*.aar" 2>/dev/null | head -1)
-          if [ -n "$AAR" ]; then
-            echo "AAR: $AAR" | tee -a webkit-api.txt
-            mkdir -p /tmp/webkit && cd /tmp/webkit && unzip -o -q "$AAR" classes.jar
-            { javap -classpath classes.jar androidx.webkit.WebViewAssetLoader 2>&1 | head -30
-              javap -classpath classes.jar 'androidx.webkit.WebViewAssetLoader$Builder' 2>&1 | head -30
-            } | tee -a webkit-api.txt
-          else
-            echo "webkit AAR not found under $GH" | tee -a webkit-api.txt
-            gradle :app:dependencies --configuration debugCompileClasspath 2>/dev/null | grep -i webkit | tee -a webkit-api.txt || true
-          fi
-
       - name: Build debug APK
         run: |
           set -o pipefail

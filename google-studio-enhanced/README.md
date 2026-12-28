@@ -10,7 +10,7 @@ Built for a **Redmi Note 10 Pro (MIUI, Android 13)**. Debug-signed, sideload onl
 
 | Layer | Tech |
 |---|---|
-| Native shell | Kotlin + Gradle, `WebView` serving assets via `WebViewAssetLoader` (`https://appassets.android.com`) |
+| Native shell | Kotlin + Gradle, `WebView` serving assets via `WebViewAssetLoader` (`https://appassets.androidplatform.net`) |
 | UI | Self-contained web app (HTML/CSS/JS) bundled in `app/src/main/assets/` — Material Design 3, Google AI Studio layout |
 | AI | `@google/genai` JS SDK **bundled into the APK** (offline-capable) — `streamGenerateContent` streaming, multimodal input, function calling, grounding |
 | Plugins | Sandboxed `<iframe>` execution behind a **permission-gated API**; manifest-driven; loads from bundled, file, or remote catalog |

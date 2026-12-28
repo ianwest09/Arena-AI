@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         assetLoader = WebViewAssetLoader.Builder()
-            .addHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
         webView = WebView(this)
@@ -84,8 +84,16 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest
             ): Boolean {
                 val url = request.url.toString()
-                return !url.startsWith("https://appassets.android.com") &&
+                return !url.startsWith("https://appassets.androidplatform.net") &&
                     !url.startsWith("file:///android_asset")
+            }
+
+            // Serve the app's assets over the appassets.androidplatform.net origin.
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(request.url)
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -107,7 +115,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        webView.loadUrl("https://appassets.android.com/mime/index.html")
+        webView.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
     @Suppress("unused")
