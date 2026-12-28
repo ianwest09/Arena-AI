@@ -3,9 +3,12 @@
 // Base URL: https://api.arena.ai/v1 (configurable in Settings)
 //
 // All requests are routed through the native Kotlin bridge
-// (AndroidBridge.arenaRequest / arenaStream) so the WebView's
+// (AndroidBridge.arenaRequestAsync / arenaStream) so the WebView's
 // browser CORS policy never blocks the call. A fetch() fallback
 // is kept for environments without the bridge.
+//
+// Requests are async (background thread in Kotlin) and streams are
+// keyed by id, so concurrent streams (Compare mode) don't collide.
 //
 // Streaming, multimodal, function calling, token stats.
 // The app layer still passes Gemini-style `contents`, converted here.
@@ -33,11 +36,90 @@ function authHeader() {
 function hasBridge() {
   return typeof window !== "undefined" &&
     window.AndroidBridge &&
-    typeof window.AndroidBridge.arenaRequest === "function" &&
+    typeof window.AndroidBridge.arenaRequestAsync === "function" &&
     typeof window.AndroidBridge.arenaStream === "function";
 }
 
+// Dispatchers the native bridge calls back into. They route to the
+// per-request / per-stream callback registries (set up by the callers).
+if (typeof window !== "undefined") {
+  if (typeof window.__arenaRequestCb !== "function") {
+    window.__arenaRequestCb = (requestId, raw) => {
+      const cbs = window.__arenaRequestCbs || {};
+      const cb = cbs[requestId];
+      if (cb) cb(requestId, raw);
+    };
+  }
+  if (typeof window.__arenaStreamCb !== "function") {
+    window.__arenaStreamCb = (streamId, payload) => {
+      const cbs = window.__arenaStreamCbs || {};
+      const cb = cbs[streamId];
+      if (cb) cb(streamId, payload);
+    };
+  }
+}
+
+/** Actionable hint for common HTTP failures. */
+function httpHint(status) {
+  if (status === 401 || status === 403) {
+    return " — check your Arena API key (platform.arena.ai → API Keys) and that it can access this model";
+  }
+  if (status === 402) {
+    return " — your Arena workspace balance is empty; top up at platform.arena.ai";
+  }
+  if (status === 404) {
+    return " — the model or endpoint was not found; tap Fetch models and pick an available model";
+  }
+  if (status === 429) {
+    return " — rate limited (all keys share one limit); wait a moment and retry";
+  }
+  return "";
+}
+
+function extractApiMessage(bodyText, fallback) {
+  try {
+    const parsed = JSON.parse(bodyText || "{}");
+    return parsed.error?.message || parsed.message || parsed.error || fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
 // ---------- non-streaming requests ----------
+
+/** Native async request returning a promise of the parsed {status, body} JSON. */
+function bridgeRequest(url, method, body) {
+  return new Promise((resolve, reject) => {
+    const requestId = "req-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    const cbs = (window.__arenaRequestCbs = window.__arenaRequestCbs || {});
+    const timer = setTimeout(() => {
+      if (cbs[requestId]) {
+        delete cbs[requestId];
+        reject(new Error("Arena API request timed out"));
+      }
+    }, 90000);
+    cbs[requestId] = (rid, raw) => {
+      if (rid !== requestId) return;
+      clearTimeout(timer);
+      delete cbs[requestId];
+      try {
+        if (!Object.keys(cbs).length) delete window.__arenaRequestCbs;
+      } catch (_) { window.__arenaRequestCbs = null; }
+      try {
+        resolve(JSON.parse(raw));
+      } catch (_) {
+        reject(new Error("Bad response from bridge"));
+      }
+    };
+    try {
+      window.AndroidBridge.arenaRequestAsync(url, method, body || "", authHeader(), requestId);
+    } catch (e) {
+      clearTimeout(timer);
+      delete cbs[requestId];
+      reject(e);
+    }
+  });
+}
 
 /** Perform a request and return parsed JSON. Throws on network/HTTP errors. */
 async function apiRequestJson(path, method = "GET", bodyObj = null) {
@@ -45,28 +127,17 @@ async function apiRequestJson(path, method = "GET", bodyObj = null) {
   const body = bodyObj ? JSON.stringify(bodyObj) : "";
 
   if (hasBridge()) {
-    let raw;
-    try {
-      raw = window.AndroidBridge.arenaRequest(url, method, body, authHeader());
-    } catch (e) {
-      throw new Error("Native request failed: " + (e.message || e));
-    }
     let res;
     try {
-      res = JSON.parse(raw);
-    } catch (_) {
-      throw new Error("Bad response from bridge: " + String(raw).slice(0, 200));
+      res = await bridgeRequest(url, method, body);
+    } catch (e) {
+      throw new Error("Arena API request failed: " + (e.message || e));
     }
     if (res.status === 0) {
       throw new Error("Cannot reach the Arena API at " + baseUrl() + " — " + (res.body || "network error"));
     }
     if (res.status < 200 || res.status >= 300) {
-      let msg = "HTTP " + res.status;
-      try {
-        const parsed = JSON.parse(res.body || "{}");
-        msg = parsed.error?.message || parsed.message || msg;
-      } catch (_) {}
-      throw new Error(msg);
+      throw new Error("HTTP " + res.status + httpHint(res.status) + ": " + extractApiMessage(res.body, res.body || ""));
     }
     try {
       return JSON.parse(res.body || "{}");
@@ -90,10 +161,9 @@ async function apiRequestJson(path, method = "GET", bodyObj = null) {
     );
   }
   if (!res.ok) {
-    let msg = "HTTP " + res.status;
+    let msg = "HTTP " + res.status + httpHint(res.status);
     try {
-      const parsed = await res.json();
-      msg = parsed.error?.message || parsed.message || msg;
+      msg += ": " + extractApiMessage(await res.text(), "");
     } catch (_) {}
     throw new Error(msg);
   }
@@ -126,17 +196,23 @@ function streamSSE(path, bodyObj, onEvent) {
   const body = JSON.stringify(bodyObj);
 
   if (hasBridge()) {
+    const streamId = "stream-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
     return new Promise((resolve, reject) => {
       let settled = false;
       let timer = null;
+      const cbs = (window.__arenaStreamCbs = window.__arenaStreamCbs || {});
       const finish = (fn, arg) => {
         if (settled) return;
         settled = true;
         if (timer) clearTimeout(timer);
-        try { delete window.__arenaStreamCb; } catch (_) { window.__arenaStreamCb = null; }
+        delete cbs[streamId];
+        try {
+          if (!Object.keys(cbs).length) delete window.__arenaStreamCbs;
+        } catch (_) { window.__arenaStreamCbs = null; }
         fn(arg);
       };
-      window.__arenaStreamCb = (payload) => {
+      cbs[streamId] = (sid, payload) => {
+        if (sid !== streamId) return;
         try {
           const obj = JSON.parse(payload);
           if (obj.done) { finish(resolve); return; }
@@ -147,7 +223,7 @@ function streamSSE(path, bodyObj, onEvent) {
         }
       };
       try {
-        window.AndroidBridge.arenaStream(url, body, authHeader());
+        window.AndroidBridge.arenaStream(url, body, authHeader(), streamId);
       } catch (e) {
         finish(reject, e);
       }
@@ -171,10 +247,9 @@ function streamSSE(path, bodyObj, onEvent) {
       );
     }
     if (!res.ok) {
-      let msg = "HTTP " + res.status;
+      let msg = "HTTP " + res.status + httpHint(res.status);
       try {
-        const parsed = await res.json();
-        msg = parsed.error?.message || parsed.message || msg;
+        msg += ": " + extractApiMessage(await res.text(), "");
       } catch (_) {}
       throw new Error(msg);
     }
