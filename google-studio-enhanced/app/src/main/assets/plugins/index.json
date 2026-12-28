@@ -1,0 +1,9 @@
+{
+  "plugins": [
+    "web-search",
+    "calculator",
+    "translator",
+    "summarizer",
+    "code-runner"
+  ]
+}

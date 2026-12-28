@@ -1,0 +1,23 @@
+{
+  "id": "arenaai.code-runner",
+  "name": "JS Code Runner",
+  "version": "1.0.0",
+  "description": "Run JavaScript snippets safely and show results in chat.",
+  "icon": "⌨️",
+  "category": "developer",
+  "type": "tool",
+  "permissions": [],
+  "entry": "code-runner.js",
+  "tools": {
+    "run": {
+      "description": "Run a JavaScript snippet and return its output (console output or return value).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string", "description": "JavaScript code to execute." }
+        },
+        "required": ["code"]
+      }
+    }
+  }
+}

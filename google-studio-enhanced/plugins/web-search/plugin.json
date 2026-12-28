@@ -1,0 +1,23 @@
+{
+  "id": "arenaai.web-search",
+  "name": "Web Search",
+  "version": "1.0.0",
+  "description": "Ground chat answers in real-time web results via Gemini Google Search.",
+  "icon": "🔍",
+  "category": "search",
+  "type": "tool",
+  "permissions": ["web_search"],
+  "entry": "web-search.js",
+  "tools": {
+    "search": {
+      "description": "Search the web for current information and return a grounded answer with sources.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "The search query." }
+        },
+        "required": ["query"]
+      }
+    }
+  }
+}
