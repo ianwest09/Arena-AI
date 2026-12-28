@@ -18,7 +18,11 @@ import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
+import java.io.BufferedReader
 import java.io.File
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Base64
 
 /**
@@ -302,6 +306,96 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             return "ok"
+        }
+
+        /**
+         * Native HTTP request to the Arena API (or any base URL).
+         * Routed through Kotlin so the WebView's browser CORS policy never
+         * blocks the call. Returns a JSON string: {"status":<int>,"body":"<text>"}.
+         */
+        @Suppress("unused")
+        fun arenaRequest(url: String, method: String, body: String, authHeader: String): String {
+            return try {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = method
+                    connectTimeout = 15000
+                    readTimeout = 60000
+                    setRequestProperty("Authorization", authHeader)
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "ArenaAI-Enhanced/1.0")
+                    if (body.isNotEmpty()) {
+                        doOutput = true
+                        outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    }
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val respBody = stream?.use { it.readBytes() }?.toString(Charsets.UTF_8) ?: ""
+                JSONObject().apply {
+                    put("status", code)
+                    put("body", respBody)
+                }.toString()
+            } catch (e: Exception) {
+                JSONObject().apply {
+                    put("status", 0)
+                    put("body", e.message ?: "network error")
+                }.toString()
+            }
+        }
+
+        /**
+         * Native streaming request to the Arena API (SSE). Each `data:` line is
+         * forwarded to the web layer as a JSON string via window.__arenaStreamCb,
+         * avoiding browser CORS entirely. Final event: {"done":true} or {"error":"..."}.
+         */
+        @Suppress("unused")
+        fun arenaStream(url: String, body: String, authHeader: String) {
+            Thread {
+                try {
+                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15000
+                        readTimeout = 180000
+                        setRequestProperty("Authorization", authHeader)
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Accept", "text/event-stream")
+                        setRequestProperty("User-Agent", "ArenaAI-Enhanced/1.0")
+                        doOutput = true
+                        outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    }
+                    val code = conn.responseCode
+                    val input = if (code in 200..299) conn.inputStream else conn.errorStream
+                    if (code !in 200..299) {
+                        val err = input?.use { it.readBytes() }?.toString(Charsets.UTF_8) ?: ""
+                        postStreamEvent(JSONObject().apply {
+                            put("error", "HTTP $code: " + err.take(300))
+                        }.toString())
+                        return@Thread
+                    }
+                    val reader = BufferedReader(InputStreamReader(input, Charsets.UTF_8))
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.startsWith("data:")) {
+                            postStreamEvent(line.substring(5).trim())
+                        }
+                    }
+                    postStreamEvent(JSONObject().apply { put("done", true) }.toString())
+                } catch (e: Exception) {
+                    postStreamEvent(JSONObject().apply {
+                        put("error", e.message ?: "stream error")
+                    }.toString())
+                }
+            }.start()
+        }
+
+        private fun postStreamEvent(payload: String) {
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.__arenaStreamCb && window.__arenaStreamCb(${JSONObject.quote(payload)})",
+                    null
+                )
+            }
         }
 
         @Suppress("unused")

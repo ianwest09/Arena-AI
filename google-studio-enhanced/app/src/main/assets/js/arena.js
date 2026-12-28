@@ -1,9 +1,14 @@
 // ============================================================
 // arena.js — Arena API client (OpenAI-compatible gateway)
 // Base URL: https://api.arena.ai/v1 (configurable in Settings)
+//
+// All requests are routed through the native Kotlin bridge
+// (AndroidBridge.arenaRequest / arenaStream) so the WebView's
+// browser CORS policy never blocks the call. A fetch() fallback
+// is kept for environments without the bridge.
+//
 // Streaming, multimodal, function calling, token stats.
-// The Arena API speaks the OpenAI Chat Completions format; the
-// app layer still passes Gemini-style `contents`, converted here.
+// The app layer still passes Gemini-style `contents`, converted here.
 // ============================================================
 
 import { store } from "./storage.js";
@@ -17,38 +22,87 @@ function baseUrl() {
   return b || DEFAULT_BASE_URL;
 }
 
-function authHeaders() {
+function authHeader() {
   const key = store.settings.apiKey;
   if (!key) {
     throw new Error("No Arena API key set. Open Settings → Arena API and paste your key.");
   }
-  return { Authorization: "Bearer " + key, "Content-Type": "application/json" };
+  return "Bearer " + key;
 }
 
-async function apiFetch(path, opts = {}) {
+function hasBridge() {
+  return typeof window !== "undefined" &&
+    window.AndroidBridge &&
+    typeof window.AndroidBridge.arenaRequest === "function" &&
+    typeof window.AndroidBridge.arenaStream === "function";
+}
+
+// ---------- non-streaming requests ----------
+
+/** Perform a request and return parsed JSON. Throws on network/HTTP errors. */
+async function apiRequestJson(path, method = "GET", bodyObj = null) {
+  const url = baseUrl() + path;
+  const body = bodyObj ? JSON.stringify(bodyObj) : "";
+
+  if (hasBridge()) {
+    let raw;
+    try {
+      raw = window.AndroidBridge.arenaRequest(url, method, body, authHeader());
+    } catch (e) {
+      throw new Error("Native request failed: " + (e.message || e));
+    }
+    let res;
+    try {
+      res = JSON.parse(raw);
+    } catch (_) {
+      throw new Error("Bad response from bridge: " + String(raw).slice(0, 200));
+    }
+    if (res.status === 0) {
+      throw new Error("Cannot reach the Arena API at " + baseUrl() + " — " + (res.body || "network error"));
+    }
+    if (res.status < 200 || res.status >= 300) {
+      let msg = "HTTP " + res.status;
+      try {
+        const parsed = JSON.parse(res.body || "{}");
+        msg = parsed.error?.message || parsed.message || msg;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+    try {
+      return JSON.parse(res.body || "{}");
+    } catch (e) {
+      throw new Error("Invalid JSON from Arena API: " + e.message);
+    }
+  }
+
+  // Fallback: direct fetch (works only if the gateway allows CORS).
   let res;
   try {
-    res = await fetch(baseUrl() + path, { headers: authHeaders(), ...opts });
+    res = await fetch(url, {
+      method,
+      headers: { Authorization: authHeader(), "Content-Type": "application/json" },
+      body: body || undefined,
+    });
   } catch (e) {
     throw new Error(
-      "Cannot reach the Arena API at " + baseUrl() + " — check your connection or base URL. (" + (e.message || e) + ")"
+      "Cannot reach the Arena API at " + baseUrl() + " from the web layer (CORS/network). " +
+      "The native bridge is required — rebuild the APK. (" + (e.message || e) + ")"
     );
   }
   if (!res.ok) {
     let msg = "HTTP " + res.status;
     try {
-      const body = await res.json();
-      msg = body.error?.message || body.message || msg;
+      const parsed = await res.json();
+      msg = parsed.error?.message || parsed.message || msg;
     } catch (_) {}
     throw new Error(msg);
   }
-  return res;
+  return res.json();
 }
 
 /** List models available to the configured key. */
 export async function getModels() {
-  const res = await apiFetch("/models");
-  const data = await res.json();
+  const data = await apiRequestJson("/models", "GET");
   const ids = (data.data || data.models || [])
     .map((m) => (typeof m === "string" ? m : m.id))
     .filter(Boolean);
@@ -59,6 +113,91 @@ export async function getModels() {
 export async function testKey() {
   await getModels();
   return true;
+}
+
+// ---------- streaming ----------
+
+/**
+ * Stream an SSE response. `onEvent(payload)` receives each raw `data:` payload
+ * (already unwrapped from the `data:` prefix). Resolves when the stream ends.
+ */
+function streamSSE(path, bodyObj, onEvent) {
+  const url = baseUrl() + path;
+  const body = JSON.stringify(bodyObj);
+
+  if (hasBridge()) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let timer = null;
+      const finish = (fn, arg) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        try { delete window.__arenaStreamCb; } catch (_) { window.__arenaStreamCb = null; }
+        fn(arg);
+      };
+      window.__arenaStreamCb = (payload) => {
+        try {
+          const obj = JSON.parse(payload);
+          if (obj.done) { finish(resolve); return; }
+          if (obj.error) { finish(reject, new Error(obj.error)); return; }
+          onEvent(payload);
+        } catch (_) {
+          onEvent(payload);
+        }
+      };
+      try {
+        window.AndroidBridge.arenaStream(url, body, authHeader());
+      } catch (e) {
+        finish(reject, e);
+      }
+      timer = setTimeout(() => finish(reject, new Error("Stream timed out after 180s")), 180000);
+    });
+  }
+
+  // Fallback: direct fetch streaming (works only if the gateway allows CORS).
+  return (async () => {
+    let res;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: authHeader(), "Content-Type": "application/json" },
+        body,
+      });
+    } catch (e) {
+      throw new Error(
+        "Cannot reach the Arena API at " + baseUrl() + " from the web layer (CORS/network). " +
+        "The native bridge is required — rebuild the APK. (" + (e.message || e) + ")"
+      );
+    }
+    if (!res.ok) {
+      let msg = "HTTP " + res.status;
+      try {
+        const parsed = await res.json();
+        msg = parsed.error?.message || parsed.message || msg;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const events = buf.split("\n\n");
+      buf = events.pop();
+      for (const evt of events) {
+        for (const line of evt.split("\n")) {
+          const t = line.trim();
+          if (!t.startsWith("data:")) continue;
+          const payload = t.slice(5).trim();
+          if (payload === "[DONE]") continue;
+          onEvent(payload);
+        }
+      }
+    }
+  })();
 }
 
 // ---------- format conversion ----------
@@ -167,53 +306,29 @@ function mapUsage(u) {
   };
 }
 
-/** Read an OpenAI SSE stream, accumulating text, tool calls and usage. */
-async function readSSE(res, onText) {
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  let text = "";
-  const toolAcc = {};
-  let usage = null;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const events = buf.split("\n\n");
-    buf = events.pop();
-    for (const evt of events) {
-      for (const line of evt.split("\n")) {
-        const t = line.trim();
-        if (!t.startsWith("data:")) continue;
-        const payload = t.slice(5).trim();
-        if (payload === "[DONE]") continue;
-        let obj;
-        try {
-          obj = JSON.parse(payload);
-        } catch (_) {
-          continue;
-        }
-        const delta = obj.choices?.[0]?.delta;
-        if (delta?.content) {
-          text += delta.content;
-          onText(delta.content);
-        }
-        if (delta?.tool_calls) {
-          for (const d of delta.tool_calls) {
-            const i = d.index ?? 0;
-            toolAcc[i] = toolAcc[i] || { id: "", name: "", args: "" };
-            if (d.id) toolAcc[i].id = d.id;
-            if (d.function?.name) toolAcc[i].name = d.function.name;
-            if (d.function?.arguments) toolAcc[i].args += d.function.arguments;
-          }
-        }
-        if (obj.usage) usage = obj.usage;
-      }
+/** Accumulate SSE payloads into text, tool calls and usage. */
+function accumulate(payload, state) {
+  let obj;
+  try {
+    obj = JSON.parse(payload);
+  } catch (_) {
+    return;
+  }
+  const delta = obj.choices?.[0]?.delta;
+  if (delta?.content) {
+    state.text += delta.content;
+    state.onText(delta.content);
+  }
+  if (delta?.tool_calls) {
+    for (const d of delta.tool_calls) {
+      const i = d.index ?? 0;
+      state.toolAcc[i] = state.toolAcc[i] || { id: "", name: "", args: "" };
+      if (d.id) state.toolAcc[i].id = d.id;
+      if (d.function?.name) state.toolAcc[i].name = d.function.name;
+      if (d.function?.arguments) state.toolAcc[i].args += d.function.arguments;
     }
   }
-  const toolCalls = Object.keys(toolAcc).map((i) => toolAcc[i]).filter((t) => t.name);
-  return { text, toolCalls, usage };
+  if (obj.usage) state.usage = obj.usage;
 }
 
 /**
@@ -258,25 +373,24 @@ export async function streamChat({
         } catch (_) { /* invalid schema — ignore */ }
       }
 
-      const res = await apiFetch("/chat/completions", {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-      const { text, toolCalls, usage } = await readSSE(res, onText);
-      if (usage) {
-        lastUsage = mapUsage(usage);
+      const state = { text: "", onText, toolAcc: {}, usage: null };
+      await streamSSE("/chat/completions", body, (payload) => accumulate(payload, state));
+
+      if (state.usage) {
+        lastUsage = mapUsage(state.usage);
         onUsage(lastUsage);
       }
 
+      const toolCalls = Object.keys(state.toolAcc).map((i) => state.toolAcc[i]).filter((t) => t.name);
       if (!toolCalls.length) {
-        onDone(text, { usage: lastUsage, functionCalls: [] });
+        onDone(state.text, { usage: lastUsage, functionCalls: [] });
         return;
       }
 
       // Execute requested tool calls, then let the model continue with results.
       messages.push({
         role: "assistant",
-        content: text || null,
+        content: state.text || null,
         tool_calls: toolCalls.map((t) => ({
           id: t.id,
           type: "function",
@@ -307,15 +421,11 @@ export async function streamChat({
  */
 export async function groundedAnswer({ query, onText, onDone, onError }) {
   try {
-    const res = await apiFetch("/chat/completions", {
-      method: "POST",
-      body: JSON.stringify({
-        model: store.settings.lastModel || "arena-auto",
-        messages: [{ role: "user", content: query }],
-        max_tokens: 1024,
-      }),
+    const data = await apiRequestJson("/chat/completions", "POST", {
+      model: store.settings.lastModel || "arena-auto",
+      messages: [{ role: "user", content: query }],
+      max_tokens: 1024,
     });
-    const data = await res.json();
     const text = data.choices?.[0]?.message?.content || "";
     onText?.(text);
     onDone?.(text, { sources: [] });
@@ -328,15 +438,11 @@ export async function groundedAnswer({ query, onText, onDone, onError }) {
 export async function generateImage({ model, prompt, aspectRatio = "1:1", onDone, onError }) {
   try {
     const sizeNote = aspectRatio && aspectRatio !== "1:1" ? ` (aspect ratio ${aspectRatio})` : "";
-    const res = await apiFetch("/chat/completions", {
-      method: "POST",
-      body: JSON.stringify({
-        model: model || store.settings.mediaModel || "arena-auto",
-        messages: [{ role: "user", content: prompt + sizeNote }],
-        max_tokens: 4096,
-      }),
+    const data = await apiRequestJson("/chat/completions", "POST", {
+      model: model || store.settings.mediaModel || "arena-auto",
+      messages: [{ role: "user", content: prompt + sizeNote }],
+      max_tokens: 4096,
     });
-    const data = await res.json();
     const content = data.choices?.[0]?.message?.content;
 
     if (Array.isArray(content)) {

@@ -12,7 +12,7 @@ Built for a **Redmi Note 10 Pro (MIUI, Android 13)**. Debug-signed, sideload onl
 |---|---|
 | Native shell | Kotlin + Gradle, `WebView` serving assets via `WebViewAssetLoader` (`https://appassets.androidplatform.net`) |
 | UI | Self-contained web app (HTML/CSS/JS) bundled in `app/src/main/assets/` — Material Design 3, Google AI Studio layout |
-| AI | **Arena API** client (OpenAI-compatible gateway, `https://api.arena.ai/v1`) — streaming chat completions, multimodal input, function calling; models listed dynamically from your key |
+| AI | **Arena API** client (OpenAI-compatible gateway, `https://api.arena.ai/v1`) — streaming chat completions, multimodal input, function calling; models listed dynamically from your key. **All requests route through the native Kotlin bridge** (`AndroidBridge.arenaRequest` / `arenaStream`), so browser CORS never blocks the API |
 | Plugins | Sandboxed `<iframe>` execution behind a **permission-gated API**; manifest-driven; loads from bundled, file, or remote catalog |
 
 The app is **powered by the Arena API** (arena.ai). The API key is entered in **Settings → Arena API** and stored only on the device (`localStorage`). It is never hard-coded or embedded in the APK.
@@ -163,6 +163,7 @@ google-studio-enhanced/
 
 - Debug-signed APK — for personal sideload use only.
 - Powered by the **Arena API**: you need an Arena API key (platform.arena.ai) with balance/funds for your chosen models.
+- API calls run through the native bridge (bypassing WebView CORS); the direct-fetch fallback only works if the gateway allows browser CORS.
 - Media generation depends on a model available to your key that can return image content through chat completions; some models return text only (surfaced in the gallery).
 - The web layer runs offline once loaded; the API key, model list, and catalog fetch require network.
 - The Arena gateway does not expose Gemini-specific parameters (thinking budget, safety thresholds, grounding sources); the corresponding Configure controls are kept for look/feel and only standard generation parameters (temperature, max tokens, top-P, JSON mode) are sent.
