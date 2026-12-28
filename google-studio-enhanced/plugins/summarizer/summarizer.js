@@ -1,4 +1,4 @@
-// Summarizer plugin — uses the Gemini API (requires "network" permission).
+// Summarizer plugin — uses the Arena API (requires "network" permission).
 definePlugin((api) => ({
   tools: {
     summarize: async ({ text, style }) => {
@@ -6,7 +6,7 @@ definePlugin((api) => ({
       const hint = style ? ` in ${style}` : "";
       const result = await api.complete(
         `Summarize the following text concisely${hint}.\n\n${text}`,
-        { model: "gemini-2.0-flash" }
+        { model: "arena-auto" }
       );
       return String(result).trim();
     },
@@ -15,7 +15,7 @@ definePlugin((api) => ({
     summarize: async ({ text }) => {
       const result = await api.complete(
         `Summarize the following text in 3 bullet points.\n\n${text || ""}`,
-        { model: "gemini-2.0-flash" }
+        { model: "arena-auto" }
       );
       return String(result).trim();
     },

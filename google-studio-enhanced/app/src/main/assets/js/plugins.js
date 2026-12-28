@@ -18,7 +18,7 @@ const KNOWN_PERMISSIONS = ["web_search", "network", "storage"];
 
 export const PERMISSION_LABELS = {
   web_search: "Web search (Google grounding)",
-  network: "Network (Gemini API)",
+  network: "Network (Arena API)",
   storage: "Local storage",
 };
 
@@ -254,7 +254,7 @@ class PluginRegistry {
             };
             return {
               complete: async function (prompt, opts) {
-                require("network", "gemini completion");
+                require("network", "arena completion");
                 return callHost("gemini", { prompt: prompt, opts: opts || {} });
               },
               webSearch: async function (query) {
@@ -356,11 +356,11 @@ class PluginRegistry {
     };
     switch (msg.kind) {
       case "gemini": {
-        requirePerm("network", "Gemini API access");
-        const { streamChat } = await import("./gemini.js");
+        requirePerm("network", "Arena API access");
+        const { streamChat } = await import("./arena.js");
         let out = "";
         await streamChat({
-          model: msg.payload.opts?.model || "gemini-2.5-flash",
+          model: msg.payload.opts?.model || "arena-auto",
           contents: [{ role: "user", parts: [{ text: msg.payload.prompt }] }],
           onText: (t) => { out += t; },
         });
@@ -368,7 +368,7 @@ class PluginRegistry {
       }
       case "webSearch": {
         requirePerm("web_search", "Web search");
-        const { groundedAnswer } = await import("./gemini.js");
+        const { groundedAnswer } = await import("./arena.js");
         let out = "";
         await groundedAnswer({
           query: msg.payload.query,

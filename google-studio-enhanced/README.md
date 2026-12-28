@@ -12,10 +12,10 @@ Built for a **Redmi Note 10 Pro (MIUI, Android 13)**. Debug-signed, sideload onl
 |---|---|
 | Native shell | Kotlin + Gradle, `WebView` serving assets via `WebViewAssetLoader` (`https://appassets.androidplatform.net`) |
 | UI | Self-contained web app (HTML/CSS/JS) bundled in `app/src/main/assets/` — Material Design 3, Google AI Studio layout |
-| AI | `@google/genai` JS SDK **bundled into the APK** (offline-capable) — `streamGenerateContent` streaming, multimodal input, function calling, grounding |
+| AI | **Arena API** client (OpenAI-compatible gateway, `https://api.arena.ai/v1`) — streaming chat completions, multimodal input, function calling; models listed dynamically from your key |
 | Plugins | Sandboxed `<iframe>` execution behind a **permission-gated API**; manifest-driven; loads from bundled, file, or remote catalog |
 
-The API key is entered in **Settings → Gemini API** and stored only on the device (`localStorage`). It is never hard-coded or embedded in the APK.
+The app is **powered by the Arena API** (arena.ai). The API key is entered in **Settings → Arena API** and stored only on the device (`localStorage`). It is never hard-coded or embedded in the APK.
 
 ## Features
 
@@ -40,11 +40,12 @@ The API key is entered in **Settings → Gemini API** and stored only on the dev
 2. On the phone: **Settings → Apps → Install unknown apps** (or *Additional settings → Privacy protection → Install unknown apps*) and allow your browser/file manager.
 3. Open the APK to install. (Debug-signed build: it will not install over a Play-signed app — this is a standalone app, so that's fine.)
 
-## API key setup
+## API key setup (Arena API)
 
-1. Get a key from **Google AI Studio → Settings → Get API key** (aistudio.google.com).
-2. In the app: **Settings → Gemini API → paste key → Save**. The key is stored locally only.
-3. The first chat message verifies the key.
+1. Sign in at **platform.arena.ai** → **API Keys** page → create a key (copy it once — store it safely).
+2. In the app: **Settings → Arena API → paste key → Save**. The key is stored locally only.
+3. Tap **Fetch models** to list the models your key can call (the model picker populates automatically).
+4. The first chat message verifies the key. Usage is billed to your Arena workspace balance.
 
 ## Plugins — manifest schema
 
@@ -101,7 +102,7 @@ definePlugin((api) => ({
 ```
 
 The `api` object is gated by the manifest's `permissions`:
-- `api.complete(prompt, opts)` — requires `network` (calls the Gemini API)
+- `api.complete(prompt, opts)` — requires `network` (calls the Arena API)
 - `api.webSearch(query)` — requires `web_search` (Google-grounded search)
 - `api.storage.get/set(key, value)` — requires `storage`
 - `api.toast(msg)`, `api.appVersion()` — no permission
@@ -153,8 +154,7 @@ google-studio-enhanced/
 │       └── assets/
 │           ├── index.html              # all screens
 │           ├── css/styles.css
-│           ├── js/{app,gemini,plugins,markdown,storage}.js
-│           ├── lib/genai.mjs           # bundled @google/genai SDK
+│           ├── js/{app,arena,plugins,markdown,storage}.js
 │           └── plugins/                # 5 bundled plugins
 └── README.md
 ```
@@ -162,6 +162,7 @@ google-studio-enhanced/
 ## Limitations
 
 - Debug-signed APK — for personal sideload use only.
-- Media generation depends on the image-capable Gemini model being available to your API key.
-- The web layer runs offline once loaded; the API key and catalog fetch require network.
-- Thinking-effort config applies to Gemini 2.5 models.
+- Powered by the **Arena API**: you need an Arena API key (platform.arena.ai) with balance/funds for your chosen models.
+- Media generation depends on a model available to your key that can return image content through chat completions; some models return text only (surfaced in the gallery).
+- The web layer runs offline once loaded; the API key, model list, and catalog fetch require network.
+- The Arena gateway does not expose Gemini-specific parameters (thinking budget, safety thresholds, grounding sources); the corresponding Configure controls are kept for look/feel and only standard generation parameters (temperature, max tokens, top-P, JSON mode) are sent.

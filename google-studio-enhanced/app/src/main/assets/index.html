@@ -286,14 +286,19 @@
           </div>
 
           <div class="card settings-card">
-            <h3>Gemini API</h3>
-            <label class="field-label">API key</label>
+            <h3>Arena API</h3>
+            <label class="field-label">API base URL</label>
+            <input type="url" id="arena-base-url" class="field mono" placeholder="https://api.arena.ai/v1" />
+            <label class="field-label" style="margin-top:10px">API key</label>
             <div class="key-row">
-              <input type="password" id="api-key-input" class="field mono" placeholder="Paste your Google AI Studio API key" />
+              <input type="password" id="api-key-input" class="field mono" placeholder="Paste your Arena API key (platform.arena.ai → API Keys)" />
               <button class="btn-secondary" id="api-key-save">Save</button>
             </div>
             <div class="key-status muted" id="api-key-status"></div>
-            <p class="muted small">The key is stored only on this device (localStorage). It is never embedded in the APK.</p>
+            <div class="btn-row">
+              <button class="btn-secondary" id="arena-fetch-models">↻ Fetch models</button>
+            </div>
+            <p class="muted small">The key is stored only on this device (localStorage). It is never embedded in the APK. The app calls the Arena API gateway directly; models are listed dynamically from your key.</p>
           </div>
 
           <div class="card settings-card">

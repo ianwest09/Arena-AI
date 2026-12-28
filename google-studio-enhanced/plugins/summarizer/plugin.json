@@ -2,7 +2,7 @@
   "id": "arenaai.summarizer",
   "name": "Summarizer",
   "version": "1.0.0",
-  "description": "Condense long text into concise summaries via the Gemini API.",
+  "description": "Condense long text into concise summaries via the Arena API.",
   "icon": "📝",
   "category": "utility",
   "type": "tool",

@@ -15,6 +15,8 @@ const DEFAULTS = {
     thinkingEffort: "medium",
     maxTokens: 8192,
     topP: 0.95,
+    arenaBaseUrl: "https://api.arena.ai/v1",
+    mediaModel: "",
     safety: {
       HARM_CATEGORY_HARASSMENT: true,
       HARM_CATEGORY_HATE_SPEECH: true,

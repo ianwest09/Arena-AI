@@ -2,7 +2,7 @@
   "id": "arenaai.web-search",
   "name": "Web Search",
   "version": "1.0.0",
-  "description": "Ground chat answers in real-time web results via Gemini Google Search.",
+  "description": "Ground chat answers in real-time web results via the Arena API.",
   "icon": "🔍",
   "category": "search",
   "type": "tool",

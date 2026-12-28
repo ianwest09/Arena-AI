@@ -2,7 +2,7 @@
   "id": "arenaai.translator",
   "name": "Translator",
   "version": "1.0.0",
-  "description": "Translate text between languages using the Gemini API.",
+  "description": "Translate text between languages using the Arena API.",
   "icon": "🌍",
   "category": "utility",
   "type": "tool",

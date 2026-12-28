@@ -5,7 +5,7 @@
 
 import { store, uid, fmtTime } from "./storage.js";
 import { renderMarkdown } from "./markdown.js";
-import { streamChat, generateImage, testKey, MODELS, MEDIA_MODELS } from "./gemini.js";
+import { streamChat, generateImage, testKey, getModels, MODELS, MEDIA_MODELS } from "./arena.js";
 import { registry, importPluginJson, manifestToPackage, PERMISSION_LABELS } from "./plugins.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -56,7 +56,7 @@ const state = {
   streamingA: false,
   streamingB: false,
   compareActive: false,
-  modelB: "gemini-2.5-flash-lite",
+  modelB: "arena-auto",
   attachments: [],          // {dataUrl, name} for composer
   compareMessagesB: [],
 };
@@ -98,14 +98,24 @@ function showScreen(name) {
 
 // ---------- models ----------
 
-function fillModelSelects() {
+async function fillModelSelects() {
   const a = $("#model-select");
   const b = $("#model-select-b");
-  a.innerHTML = MODELS.map((m) => `<option value="${m}" ${m === store.settings.lastModel ? "selected" : ""}>${m}</option>`).join("");
-  b.innerHTML = MODELS.map((m) => `<option value="${m}" ${m === state.modelB ? "selected" : ""}>${m}</option>`).join("");
   const media = $("#media-model");
-  media.innerHTML = MEDIA_MODELS.map((m) => `<option value="${m}">${m}</option>`).join("");
-  if (!$("#model-select").value) $("#model-select").value = "gemini-2.5-flash";
+
+  let models = MODELS;
+  try {
+    models = await getModels();
+  } catch (e) {
+    console.warn("model list fetch failed, using defaults", e);
+  }
+
+  const opts = (list, sel) =>
+    list.map((m) => `<option value="${m}" ${m === sel ? "selected" : ""}>${m}</option>`).join("");
+  a.innerHTML = opts(models, store.settings.lastModel);
+  b.innerHTML = opts(models, state.modelB);
+  media.innerHTML = opts(models, store.settings.mediaModel || "arena-auto");
+  if (!$("#model-select").value) $("#model-select").value = "arena-auto";
 }
 
 // ---------- chat history ----------
@@ -633,10 +643,10 @@ function setupConfigure() {
     const cur = $("#sys-instructions").value.trim();
     toast("Improving prompt…");
     try {
-      const { streamChat: sc } = await import("./gemini.js");
+      const { streamChat: sc } = await import("./arena.js");
       let out = "";
       await sc({
-        model: "gemini-2.0-flash",
+        model: "arena-auto",
         contents: [{ role: "user", parts: [{ text: `Rewrite the following system instructions to be clearer, more specific and better structured. Reply with only the improved instructions:\n\n${cur || "(empty — write a strong default system prompt for a helpful AI assistant)"}` }] }],
         onText: (d) => { out += d; },
       });
@@ -1029,6 +1039,23 @@ function setupSettings() {
   };
   $("#api-key-status").textContent = store.settings.apiKey ? "Key stored locally ✓" : "No key stored.";
 
+  $("#arena-base-url").value = store.settings.arenaBaseUrl || "";
+  $("#arena-base-url").onchange = () => {
+    store.settings.arenaBaseUrl = $("#arena-base-url").value.trim() || "https://api.arena.ai/v1";
+    store.save();
+  };
+  $("#arena-fetch-models").onclick = async () => {
+    $("#api-key-status").textContent = "Fetching models…";
+    try {
+      const models = await getModels();
+      await fillModelSelects();
+      $("#api-key-status").textContent = `Key OK ✓ · ${models.length} model(s) available`;
+      toast(`${models.length} model(s) loaded ✓`);
+    } catch (e) {
+      $("#api-key-status").textContent = "Failed: " + (e.message || e);
+    }
+  };
+
   $("#catalog-url-setting").value = store.settings.catalogUrl || store.settings.defaultCatalog || "";
   $("#catalog-url-setting").onchange = () => { store.settings.catalogUrl = $("#catalog-url-setting").value.trim(); store.save(); };
   $("#catalog-enabled").checked = !!store.settings.catalogEnabled;
@@ -1180,7 +1207,7 @@ function setupRail() {
 async function init() {
   store.load();
   applyAppearance();
-  fillModelSelects();
+  await fillModelSelects();
   buildHistoryPanel();
   setupRail();
   setupComposer();

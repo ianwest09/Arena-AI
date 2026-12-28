@@ -1,4 +1,4 @@
-// Web Search plugin — grounds answers with Google Search via Gemini.
+// Web Search plugin — grounds answers via the Arena API (best-effort; no built-in grounding source).
 // Runs inside the permission-gated sandbox; `api.webSearch` requires the
 // "web_search" permission declared in the manifest.
 definePlugin((api) => ({
