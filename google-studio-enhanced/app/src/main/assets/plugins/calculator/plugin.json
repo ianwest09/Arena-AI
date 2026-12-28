@@ -1,0 +1,23 @@
+{
+  "id": "arenaai.calculator",
+  "name": "Calculator",
+  "version": "1.0.0",
+  "description": "Evaluate math expressions locally, instantly, with no API cost.",
+  "icon": "🧮",
+  "category": "utility",
+  "type": "tool",
+  "permissions": [],
+  "entry": "calculator.js",
+  "tools": {
+    "calculate": {
+      "description": "Evaluate a math expression. Supports + - * / % ^ parentheses, sqrt, sin, cos, tan, log, exp, abs, round, floor, ceil, min, max, PI, E.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "expression": { "type": "string", "description": "The math expression to evaluate, e.g. (3+4)*2" }
+        },
+        "required": ["expression"]
+      }
+    }
+  }
+}

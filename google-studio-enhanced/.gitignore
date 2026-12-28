@@ -1,0 +1,14 @@
+# Build outputs
+/build/
+/app/build/
+/.gradle/
+/local.properties
+*.iml
+.idea/
+
+# APK deliverable (built by CI)
+*.apk
+
+# OS
+.DS_Store
+Thumbs.db

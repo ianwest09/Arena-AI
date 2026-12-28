@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#101113" />
+  <title>ArenaAI — Enhanced</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body data-screen="chat" data-theme="dark" data-accent="blue">
+  <div id="app">
+
+    <!-- ===== Collapsible navigation rail ===== -->
+    <nav class="rail" id="rail">
+      <button class="rail-toggle" id="rail-toggle" title="Collapse / expand">☰</button>
+      <div class="rail-brand">
+        <span class="rail-logo">✦</span>
+        <span class="rail-name" id="rail-name">ArenaAI</span>
+      </div>
+      <nav class="rail-items" id="rail-items">
+        <button class="rail-btn active" data-screen="chat"><span class="rb-icon">💬</span><span class="rb-label">Chat</span></button>
+        <button class="rail-btn" data-screen="media"><span class="rb-icon">🎨</span><span class="rb-label">Generate Media</span></button>
+        <button class="rail-btn" data-screen="plugins"><span class="rb-icon">🧩</span><span class="rb-label">Tools &amp; Plugins</span></button>
+        <button class="rail-btn" data-screen="library"><span class="rb-icon">📚</span><span class="rb-label">Library</span></button>
+        <button class="rail-btn" data-screen="usage"><span class="rb-icon">📊</span><span class="rb-label">Usage</span></button>
+        <button class="rail-btn" data-screen="settings"><span class="rb-icon">⚙️</span><span class="rb-label">Settings</span></button>
+        <div class="rail-spacer"></div>
+        <button class="rail-btn" id="global-search-btn" title="Global search"><span class="rb-icon">🔎</span><span class="rb-label">Search</span></button>
+      </nav>
+    </nav>
+
+    <!-- ===== Main ===== -->
+    <main class="main">
+      <div class="loading-bar" id="loading-bar"><div class="loading-fill" id="loading-fill"></div></div>
+
+      <!-- ===== Chat / Playground ===== -->
+      <section id="screen-chat" class="screen">
+        <header class="chat-header">
+          <div class="model-picker" id="model-picker">
+            <span class="mp-label">Model</span>
+            <select id="model-select"></select>
+          </div>
+          <div class="header-actions">
+            <button class="chip-btn" id="history-btn" title="Chat history">🕘 History</button>
+            <button class="chip-btn" id="compare-toggle" title="Compare two models side by side">⚖️ Compare</button>
+            <button class="chip-btn" id="configure-toggle" title="Configure run settings">⚙️ Configure</button>
+          </div>
+        </header>
+
+        <div class="chat-body" id="chat-body">
+          <div class="chat-col" id="chat-col-left">
+            <div class="messages" id="messages"></div>
+            <div class="empty-state" id="empty-state">
+              <div class="empty-logo">✦</div>
+              <h2>ArenaAI — Enhanced</h2>
+              <p>A Google AI Studio–style workspace with streaming chat, media generation, and an extensible tools &amp; plugins system.</p>
+              <div class="empty-hints">
+                <button class="hint-card" data-prompt="Explain quantum computing in simple terms.">Explain something</button>
+                <button class="hint-card" data-prompt="Write a Python function to check if a string is a palindrome, with tests.">Code help</button>
+                <button class="hint-card" data-prompt="Plan a 3-day trip to Cape Town with a daily budget.">Plan a trip</button>
+                <button class="hint-card" data-prompt="Summarize the key ideas of this text: " >Summarize text</button>
+              </div>
+            </div>
+          </div>
+          <div class="chat-col compare-col hidden" id="chat-col-right">
+            <div class="compare-header">
+              <span class="mp-label">Model B</span>
+              <select id="model-select-b"></select>
+            </div>
+            <div class="messages" id="messages-b"></div>
+          </div>
+
+          <!-- Resizable divider for the Configure panel -->
+          <div class="configure-resizer" id="configure-resizer"></div>
+
+          <!-- Collapsible Configure panel -->
+          <div class="configure-panel" id="configure-panel">
+            <div class="panel-head">
+              <span>Configure</span>
+              <button class="icon-btn" id="configure-close" title="Close">✕</button>
+            </div>
+            <div class="panel-body">
+              <label class="field-label">System instructions</label>
+              <textarea id="sys-instructions" class="field" rows="4" placeholder="Optional: describe the assistant's role…"></textarea>
+              <button class="btn-secondary" id="improve-prompt">✨ Improve prompt</button>
+
+              <div class="field-row">
+                <div class="field-col">
+                  <label class="field-label" for="temperature">Temperature <span id="temp-val">1.0</span></label>
+                  <input type="range" id="temperature" min="0" max="2" step="0.1" value="1" />
+                </div>
+                <div class="field-col">
+                  <label class="field-label" for="thinking-effort">Thinking effort</label>
+                  <select id="thinking-effort">
+                    <option value="low">Low</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field-col">
+                  <label class="field-label" for="max-tokens">Max output tokens</label>
+                  <input type="number" id="max-tokens" min="64" max="65536" value="8192" />
+                </div>
+                <div class="field-col">
+                  <label class="field-label" for="top-p">Top-P</label>
+                  <input type="number" id="top-p" min="0" max="1" step="0.05" value="0.95" />
+                </div>
+              </div>
+
+              <label class="field-label">Safety toggles</label>
+              <div class="toggle-grid" id="safety-toggles"></div>
+
+              <label class="field-label">Structured output</label>
+              <label class="switch-line"><input type="checkbox" id="structured-output" /> Use response JSON schema</label>
+              <textarea id="response-schema" class="field mono" rows="4" placeholder='{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}'></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Composer -->
+        <div class="composer" id="composer">
+          <div class="quick-tools" id="quick-tools"></div>
+          <div class="composer-attachments" id="composer-attachments"></div>
+          <div class="composer-row">
+            <button class="icon-btn" id="attach-image" title="Attach image">🖼️</button>
+            <input type="file" id="image-input" accept="image/*" multiple hidden />
+            <textarea id="composer-input" class="composer-input" rows="1" placeholder="Message ArenaAI…"></textarea>
+            <button class="send-btn" id="send-btn" title="Send">➤</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Generate Media ===== -->
+      <section id="screen-media" class="screen hidden">
+        <header class="screen-header">
+          <h1>🎨 Generate Media</h1>
+          <button class="chip-btn" id="media-theme-toggle">🎨 Theme</button>
+        </header>
+        <div class="media-body">
+          <div class="media-controls card">
+            <div class="field-row">
+              <div class="field-col">
+                <label class="field-label" for="media-model">Model</label>
+                <select id="media-model"></select>
+              </div>
+              <div class="field-col">
+                <label class="field-label" for="media-size">Aspect / size</label>
+                <select id="media-size">
+                  <option value="1024x1024">Square (1024×1024)</option>
+                  <option value="1792x1024">Landscape (1792×1024)</option>
+                  <option value="1024x1792">Portrait (1024×1792)</option>
+                </select>
+              </div>
+            </div>
+            <textarea id="media-prompt" class="field" rows="4" placeholder="Describe the image to generate…"></textarea>
+            <div class="media-actions">
+              <button class="btn-primary" id="media-generate">✨ Generate</button>
+              <span class="muted" id="media-status"></span>
+            </div>
+          </div>
+          <div class="media-gallery" id="media-gallery">
+            <div class="empty-mini">Generated images will appear here.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Tools & Plugins ===== -->
+      <section id="screen-plugins" class="screen hidden">
+        <header class="screen-header">
+          <h1>🧩 Tools &amp; Plugins</h1>
+          <div class="header-actions">
+            <button class="chip-btn" id="plugin-refresh">↻ Refresh</button>
+          </div>
+        </header>
+        <div class="plugin-body">
+          <div class="plugin-toolbar card">
+            <div class="plugin-tabs">
+              <button class="tab active" data-tab="installed">Installed</button>
+              <button class="tab" data-tab="store">Plugin Store</button>
+            </div>
+            <div class="plugin-install">
+              <button class="btn-secondary" id="install-from-file">⬆ Install from file</button>
+              <input type="file" id="plugin-file-input" accept=".json,application/json" hidden />
+              <div class="install-url">
+                <input type="url" id="catalog-url-input" class="field" placeholder="Catalog or plugin JSON URL" />
+                <button class="btn-secondary" id="install-from-url">Install</button>
+              </div>
+              <label class="switch-line"><input type="checkbox" id="use-catalog-default" checked /> Use default catalog</label>
+            </div>
+          </div>
+          <div class="plugin-grid" id="plugin-grid"></div>
+          <div class="plugin-panels" id="plugin-panels"></div>
+        </div>
+      </section>
+
+      <!-- ===== Library ===== -->
+      <section id="screen-library" class="screen hidden">
+        <header class="screen-header">
+          <h1>📚 Library</h1>
+          <div class="header-actions">
+            <button class="chip-btn" id="library-export">⬇ Export</button>
+            <button class="chip-btn" id="library-import">⬆ Import</button>
+            <input type="file" id="library-import-input" accept=".json,application/json" hidden />
+          </div>
+        </header>
+        <div class="library-body">
+          <div class="library-toolbar card">
+            <input type="search" id="library-search" class="field" placeholder="Full-text search across all chats…" />
+            <select id="library-filter">
+              <option value="all">All</option>
+              <option value="chats">Chats</option>
+              <option value="media">Media</option>
+            </select>
+          </div>
+          <div class="library-list" id="library-list"></div>
+        </div>
+      </section>
+
+      <!-- ===== Usage ===== -->
+      <section id="screen-usage" class="screen hidden">
+        <header class="screen-header"><h1>📊 Usage</h1></header>
+        <div class="usage-body" id="usage-body"></div>
+      </section>
+
+      <!-- ===== Settings ===== -->
+      <section id="screen-settings" class="screen hidden">
+        <header class="screen-header"><h1>⚙️ Settings</h1></header>
+        <div class="settings-body">
+          <div class="card settings-card">
+            <h3>Appearance</h3>
+            <div class="field-row">
+              <div class="field-col">
+                <label class="field-label">Theme</label>
+                <select id="setting-theme">
+                  <option value="system">System</option>
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                </select>
+              </div>
+              <div class="field-col">
+                <label class="field-label">Accent color</label>
+                <select id="setting-accent">
+                  <option value="blue">Blue</option>
+                  <option value="violet">Violet</option>
+                  <option value="green">Green</option>
+                  <option value="amber">Amber</option>
+                  <option value="pink">Pink</option>
+                  <option value="teal">Teal</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-col">
+                <label class="field-label">Sidebar width</label>
+                <input type="range" id="rail-width" min="208" max="300" step="4" value="256" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card settings-card">
+            <h3>Gemini API</h3>
+            <label class="field-label">API key</label>
+            <div class="key-row">
+              <input type="password" id="api-key-input" class="field mono" placeholder="Paste your Google AI Studio API key" />
+              <button class="btn-secondary" id="api-key-save">Save</button>
+            </div>
+            <div class="key-status muted" id="api-key-status"></div>
+            <p class="muted small">The key is stored only on this device (localStorage). It is never embedded in the APK.</p>
+          </div>
+
+          <div class="card settings-card">
+            <h3>Plugin catalog</h3>
+            <label class="field-label">Remote catalog URL</label>
+            <input type="url" id="catalog-url-setting" class="field" placeholder="https://…" />
+            <label class="switch-line"><input type="checkbox" id="catalog-enabled" checked /> Fetch remote catalog (approval required on install)</label>
+            <button class="btn-secondary" id="catalog-test">Test connection</button>
+            <div class="muted" id="catalog-status"></div>
+          </div>
+
+          <div class="card settings-card">
+            <h3>Data</h3>
+            <div class="btn-row">
+              <button class="btn-secondary" id="export-data">⬇ Export chats + library</button>
+              <button class="btn-secondary" id="import-data">⬆ Import</button>
+              <input type="file" id="import-data-input" accept=".json,application/json" hidden />
+              <button class="btn-danger" id="clear-data">🗑 Clear all data</button>
+            </div>
+          </div>
+
+          <div class="card settings-card">
+            <h3>About</h3>
+            <p class="muted">ArenaAI — Enhanced v1.0.0 · A Google AI Studio–style workspace with an extensible tools &amp; plugins system. Built with a Kotlin WebView shell + bundled web app.</p>
+            <p class="muted small">Install plugins from file or catalog without rebuilding the APK. Debug build for personal use — sideload via “Install unknown apps” on MIUI.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===== Toast ===== -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- ===== Global search modal ===== -->
+    <div id="search-modal" class="modal hidden">
+      <div class="modal-card">
+        <input type="search" id="global-search-input" class="field" placeholder="Search across all chats…" />
+        <div class="search-results" id="search-results"></div>
+        <div class="modal-foot"><button class="btn-secondary" id="search-close">Close</button></div>
+      </div>
+    </div>
+
+    <!-- ===== Confirm modal ===== -->
+    <div id="confirm-modal" class="modal hidden">
+      <div class="modal-card">
+        <h3 id="confirm-title">Confirm</h3>
+        <p id="confirm-message"></p>
+        <div class="modal-foot">
+          <button class="btn-secondary" id="confirm-cancel">Cancel</button>
+          <button class="btn-primary" id="confirm-ok">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
