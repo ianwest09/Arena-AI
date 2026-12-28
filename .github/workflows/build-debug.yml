@@ -90,9 +90,13 @@ jobs:
       - name: Commit APK into repo for delivery
         if: success()
         run: |
+          set -e
           cp app/build/outputs/apk/debug/app-debug.apk google-studio-enhanced-debug.apk
           git config user.email "ci@arena.local"
           git config user.name "CI"
+          REMOTE="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch "$REMOTE" arena/0610cb4e-arena-ai
+          git merge FETCH_HEAD --no-edit -X ours || true
           git add -f google-studio-enhanced-debug.apk
           git commit -m "chore: debug APK artifact (workflow run ${{ github.run_id }})" --allow-empty
-          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:arena/0610cb4e-arena-ai"
+          git push "$REMOTE" "HEAD:arena/0610cb4e-arena-ai"
