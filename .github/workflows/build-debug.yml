@@ -46,6 +46,19 @@ jobs:
         with:
           gradle-version: 8.4
 
+      - name: Inspect webkit API (debug)
+        run: |
+          AAR=$(find ~/.gradle -name "webkit-*.aar" 2>/dev/null | head -1)
+          if [ -n "$AAR" ]; then
+            mkdir -p /tmp/webkit && cd /tmp/webkit && unzip -o -q "$AAR" classes.jar
+            { javap -classpath classes.jar androidx.webkit.WebViewAssetLoader 2>&1 | head -30
+              javap -classpath classes.jar 'androidx.webkit.WebViewAssetLoader$Builder' 2>&1 | head -30
+            } | tee webkit-api.txt
+          else
+            echo "webkit AAR not found" | tee webkit-api.txt
+            find ~/.gradle -name "*.aar" 2>/dev/null | grep -i webkit | head -5 | tee -a webkit-api.txt
+          fi
+
       - name: Build debug APK
         run: |
           set -o pipefail
@@ -56,14 +69,17 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: google-studio-enhanced/build.log
+          path: |
+            google-studio-enhanced/build.log
+            google-studio-enhanced/webkit-api.txt
 
       - name: Report build error as issue
         if: failure()
         run: |
           BODY=$(sed -n '/What went wrong/,/^\* Try/p' build.log | head -60)
           KOTLIN=$(grep -E '^e: ' build.log | head -30)
-          { printf '%s\n' "$BODY"; [ -n "$KOTLIN" ] && { echo '--- kotlin errors ---'; printf '%s\n' "$KOTLIN"; }; } > /tmp/body.txt
+          API=$(cat webkit-api.txt 2>/dev/null)
+          { printf '%s\n' "$BODY"; [ -n "$KOTLIN" ] && { echo '--- kotlin errors ---'; printf '%s\n' "$KOTLIN"; }; [ -n "$API" ] && { echo '--- webkit api ---'; printf '%s\n' "$API"; }; } > /tmp/body.txt
           BODY=$(cat /tmp/body.txt)
           [ -n "$BODY" ] || BODY=$(tail -n 120 build.log)
           TITLE=$(printf '%s' "$BODY" | grep -m1 -E 'What went wrong|error:|FAILURE|Caused by' || echo 'Build failed')

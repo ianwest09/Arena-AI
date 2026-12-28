@@ -224,9 +224,9 @@ class MainActivity : AppCompatActivity() {
                     putExtra(Intent.EXTRA_TEXT, text)
                 }
                 startActivity(Intent.createChooser(intent, "Share via"))
-                "ok"
+                return "ok"
             } catch (e: Exception) {
-                "error:${e.message}"
+                return "error:${e.message}"
             }
         }
 
@@ -265,10 +265,9 @@ class MainActivity : AppCompatActivity() {
         /** Opens the system file picker; the result is delivered to window.__arenaPickPlugin. */
         @Suppress("unused")
         fun pickPluginFile(): String {
-            if (!Environment.canWrite()) { /* no-op, SAF does not need it */ }
             try {
                 pluginPicker.launch(arrayOf("*/*"))
-                "ok"
+                return "ok"
             } catch (e: Exception) {
                 return "error:${e.message}"
             }
