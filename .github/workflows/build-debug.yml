@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   build:
@@ -54,6 +55,21 @@ jobs:
         with:
           name: build-log
           path: google-studio-enhanced/build.log
+
+      - name: Report build error as issue
+        if: failure()
+        run: |
+          BODY=$(tail -n 120 build.log)
+          TITLE=$(printf '%s' "$BODY" | grep -m1 -E 'What went wrong|error:|FAILURE|Caused by' || echo 'Build failed')
+          RUN_ID="${{ github.run_id }}"
+          jq -n --arg t "$TITLE" --arg b "$BODY" --arg r "$RUN_ID" \
+            '{title: ("ArenaAI build error — " + $t), body: ("## Build log (run " + $r + ")\n\n```\n" + $b + "\n```")}' \
+            > /tmp/issue.json
+          curl -s -o /dev/null \
+            -X POST "https://api.github.com/repos/${{ github.repository }}/issues" \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            --data @/tmp/issue.json
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
