@@ -59,7 +59,8 @@ jobs:
       - name: Report build error as issue
         if: failure()
         run: |
-          BODY=$(tail -n 120 build.log)
+          BODY=$(sed -n '/What went wrong/,/^\* Try/p' build.log | head -60)
+          [ -n "$BODY" ] || BODY=$(tail -n 120 build.log)
           TITLE=$(printf '%s' "$BODY" | grep -m1 -E 'What went wrong|error:|FAILURE|Caused by' || echo 'Build failed')
           RUN_ID="${{ github.run_id }}"
           jq -n --arg t "$TITLE" --arg b "$BODY" --arg r "$RUN_ID" \
