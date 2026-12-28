@@ -13,7 +13,7 @@ jobs:
     name: Assemble debug APK
     runs-on: ubuntu-latest
     env:
-      ANDROID_HOME: ${{ runner.temp }}/android-sdk
+      ANDROID_HOME: /home/runner/android-sdk
     defaults:
       run:
         working-directory: google-studio-enhanced
