@@ -62,6 +62,9 @@ jobs:
         if: failure()
         run: |
           BODY=$(sed -n '/What went wrong/,/^\* Try/p' build.log | head -60)
+          KOTLIN=$(grep -E '^e: ' build.log | head -30)
+          { printf '%s\n' "$BODY"; [ -n "$KOTLIN" ] && { echo '--- kotlin errors ---'; printf '%s\n' "$KOTLIN"; }; } > /tmp/body.txt
+          BODY=$(cat /tmp/body.txt)
           [ -n "$BODY" ] || BODY=$(tail -n 120 build.log)
           TITLE=$(printf '%s' "$BODY" | grep -m1 -E 'What went wrong|error:|FAILURE|Caused by' || echo 'Build failed')
           RUN_ID="${{ github.run_id }}"
