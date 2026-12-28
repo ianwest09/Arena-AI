@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   issues: write
 
 jobs:
@@ -86,3 +86,13 @@ jobs:
           name: google-studio-enhanced-debug.apk
           path: google-studio-enhanced/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Commit APK into repo for delivery
+        if: success()
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk google-studio-enhanced-debug.apk
+          git config user.email "ci@arena.local"
+          git config user.name "CI"
+          git add -f google-studio-enhanced-debug.apk
+          git commit -m "chore: debug APK artifact (workflow run ${{ github.run_id }})" --allow-empty
+          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:arena/0610cb4e-arena-ai"
